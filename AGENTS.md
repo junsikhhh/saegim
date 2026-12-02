@@ -38,6 +38,9 @@ Claude Code, Codex 등 모든 에이전트가 공통으로 따르는 규칙입�
 - 핵심 도메인 로직(재질문 스케줄러, 출처 라벨 규칙, LLM 응답 파싱·검증)은 테스트를 함께 작성한다. LLM 호출은 테스트에서 목킹한다.
 - 완료 보고에는 실행한 명령과 테스트 결과를 포함한다. 실행하지 않은 것은 실행했다고 쓰지 않는다.
 - 추측한 사실(버전, API 이름, 가격)은 확인 전까지 "미확인"으로 표시한다.
+- 브랜치·머지·커밋은 `docs/adr/0004-git-workflow.md`를 따른다. GitHub Flow: `main`에서 `<접두어>/<설명>` 브랜치(`design`, `feat`, `fix`, `refactor`, `test`, `chore`)를 따고, `main`에 직접 커밋하지 않으며 PR로만 머지한다.
+- 머지는 squash이고 PR 제목·설명이 그대로 `main`의 커밋 메시지가 된다. PR 제목은 Conventional Commits(`type(scope): 한국어 요약`, type은 영문)로 쓰고, 설명은 `.github/pull_request_template.md`를 채운 뒤 안내 주석을 지운다.
+- 머지는 사람이 한다. 에이전트는 PR 생성, CI 실패 수정, 리뷰 반영까지만 하고 머지하지 않는다(`main`은 PR 필수 보호 규칙이 걸려 있다).
 
 ## 저장소 구조 (제안)
 ```

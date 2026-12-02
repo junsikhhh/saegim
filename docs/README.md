@@ -5,6 +5,7 @@
 | `00-overview.md` | 프로젝트 개요 (문제·페르소나·MVP·비목표·일정). Notion 개요 v1.1을 옮김 | 확정 v1.1 + 12/1 일정 조정 (열린 질문 3개 남음) |
 | `adr/0001-stack.md` | 스택 결정 기록 | 확정 |
 | `research/ai-era-competency.md` | AI 시대 인재 역량 논지 원문(`개요.md`) | 참고용 |
+| `adr/0004-git-workflow.md` | 브랜치 전략(GitHub Flow)·squash merge·커밋 컨벤션(Conventional Commits) | 확정 (12/3) |
 | `kickoff-prompt.md` | Claude Code 첫 세션 프롬프트 | 사용 후 삭제해도 됨 |
 | `design/` | 아래 체크리스트의 설계 문서가 들어갈 곳 (내가 먼저 초안 작성) | 비어 있음 |
 
