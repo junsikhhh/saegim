@@ -35,6 +35,6 @@ Spring Boot(백엔드), React + TypeScript(Vite SPA, 프론트), PostgreSQL(DB),
 - 실시간: MVP는 일반 HTTP. SSE는 LLM 진행상황 표시가 필요해질 때(nginx `proxy_buffering off`). WebSocket은 쓰지 않는다.
 
 ## 아직 결정하지 않은 것
-- Spring Boot 언어(Java/Kotlin)와 버전 → ADR 0002
+- Spring Boot·Java 버전 → ADR 0002 (언어는 Java로 확정, 2026-12-01)
 - LLM 제공사·모델 → 1주차 평가 후 ADR
 - 도메인, HTTPS 인증서 방식, AWS 예산 알림 → ADR 0003
