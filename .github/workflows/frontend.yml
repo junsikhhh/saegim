@@ -1,0 +1,29 @@
+name: frontend
+
+# paths 필터를 두지 않는다(이유는 backend.yml 참고).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # job ID가 체크 이름이 된다. main 보호 규칙의 필수 체크 이름과 맞춰야 한다
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # Vite 8 요구: ^20.19.0 || >=22.12.0. LTS인 24를 쓴다
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

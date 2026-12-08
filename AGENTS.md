@@ -56,4 +56,24 @@ saegim/
 구조는 제안이다. 다른 구조가 낫다면 이유와 함께 제안하되 임의로 바꾸지 않는다.
 
 ## 명령어
-아직 코드가 없으므로 비워 둔다. 빌드·테스트·실행 명령이 생기면 이 절에 추가한다.
+전제: JDK 21(Temurin 21.0.13.1 이상 권장, ADR 0002), Node.js 20.19+ 또는 22.12+(CI는 24), Docker(테스트·로컬 DB).
+
+```bash
+# 로컬 DB (PostgreSQL만, 127.0.0.1:5432)
+cp deploy/.env.example deploy/.env          # 처음 한 번, 비밀번호 수정
+docker compose -f deploy/docker-compose.dev.yml --env-file deploy/.env up -d
+docker compose -f deploy/docker-compose.dev.yml --env-file deploy/.env down   # 중지(-v를 붙이면 데이터 삭제)
+
+# backend (backend/에서)
+./gradlew test       # 단위·통합 테스트. Testcontainers가 Docker로 PostgreSQL을 띄운다
+./gradlew bootRun    # 8080. DB_URL·DB_USERNAME·DB_PASSWORD 환경변수(기본값은 application.yml)
+./gradlew build      # 테스트 포함 빌드
+
+# frontend (frontend/에서)
+npm ci               # 의존성 설치(lockfile 기준)
+npm run dev          # 5173. /api/* 요청은 localhost:8080으로 프록시
+npm run lint         # oxlint
+npm run build        # tsc -b && vite build → dist/
+```
+- API 경로는 `/api/v1/...`로 시작한다(`design/api-feature1.md` F0). 프록시는 경로를 바꾸지 않는다.
+- CI: `.github/workflows/backend.yml`(체크 이름 `backend-test`, `./gradlew test`), `frontend.yml`(`frontend-build`, `npm ci`·lint·build). 모든 PR과 `main` push에서 돈다(paths 필터 없음: 필터로 건너뛴 필수 체크는 Pending으로 남아 머지를 막는다).

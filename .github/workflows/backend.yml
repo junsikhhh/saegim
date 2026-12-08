@@ -1,0 +1,38 @@
+name: backend
+
+# paths 필터를 두지 않는다. 필터로 건너뛴 워크플로의 체크는 Pending으로 남아
+# "CI 통과 필수" 규칙에서 문서만 바꾼 PR의 머지를 막는다(GitHub Actions 문서).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # job ID가 체크 이름이 된다. main 보호 규칙의 필수 체크 이름과 맞춰야 한다
+  backend-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          # ADR 0002: 21.0.13.1 이상. setup-java는 21 라인의 최신 Temurin을 받는다
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Java 버전 기록
+        run: java -version
+      # Testcontainers가 러너의 Docker로 PostgreSQL을 띄운다
+      - name: Test
+        run: ./gradlew test
+      - name: 테스트 리포트 보관
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-test-reports
+          path: backend/build/reports/tests/test

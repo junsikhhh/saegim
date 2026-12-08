@@ -1,2 +1,19 @@
 # macOS 폴더 메타데이터
 .DS_Store
+
+# 비밀값: .env.example만 커밋한다
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# backend (Gradle)
+backend/.gradle/
+backend/build/
+!backend/gradle/wrapper/gradle-wrapper.jar
+
+# frontend 규칙은 frontend/.gitignore
