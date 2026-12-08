@@ -1,0 +1,41 @@
+name: backend
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          # ADR 0002: 21.0.13.1 이상. setup-java는 21 라인의 최신 Temurin을 받는다
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Java 버전 기록
+        run: java -version
+      # Testcontainers가 러너의 Docker로 PostgreSQL을 띄운다
+      - name: Test
+        run: ./gradlew test
+      - name: 테스트 리포트 보관
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-test-reports
+          path: backend/build/reports/tests/test

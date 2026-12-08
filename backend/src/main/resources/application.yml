@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: saegim
+  datasource:
+    # 로컬 기본값은 deploy/docker-compose.dev.yml의 db에 맞춘다. 운영에서는 환경변수로 덮어쓴다
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/saegim}
+    username: ${DB_USERNAME:saegim}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # 스키마는 Flyway만 만든다. JPA는 엔티티와 스키마가 맞는지 검사만 한다
+      ddl-auto: validate
+  flyway:
+    # 도메인 마이그레이션은 ERD 확정 후 별도 브랜치에서 추가한다
+    locations: classpath:db/migration
+
+server:
+  # ADR 0001: nginx 뒤에서 X-Forwarded-* 헤더를 신뢰한다
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # health만 노출한다(기본값과 같지만 명시). heapdump 등은 노출하지 않는다(auth.md D3-2)
+        include: health
