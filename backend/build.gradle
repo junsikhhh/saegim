@@ -39,4 +39,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // CI 로그에서 테스트별 결과(통과·건너뜀·실패)를 볼 수 있게 한다
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+    }
 }
