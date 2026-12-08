@@ -3,7 +3,7 @@
 Claude Code, Codex 등 모든 에이전트가 공통으로 따르는 규칙입니다. 이 파일은 짧게 유지하고, 자세한 내용은 `docs/`를 읽습니다.
 
 ## 프로젝트 한 줄
-개발자가 하루 끝에 적은 학습 메모를 개념 항목으로 정리하고, 내 말로 답하게 하는 질문·근거 링크·주간 재질문으로 "AI 없이도 설명할 수 있는 지식"을 쌓게 하는 회고·recap 앱. 4주 개인 사이드 프로젝트(최종 데모 2026-12-23), 1차 사용자는 본인 + 스터디원 2명.
+개발자가 하루 끝에 적은 학습 메모를 개념 항목으로 정리하고, 내 말로 답하게 하는 질문·근거 링크·주간 재질문으로 "AI 없이도 설명할 수 있는 지식"을 쌓게 하는 회고·recap 앱. 5주 개인 사이드 프로젝트(12/8에 1주 연장, 기능별 데모 3회, 최종 데모 2026-12-30), 1차 사용자는 본인 + 스터디원 2명.
 
 ## 먼저 읽을 문서
 1. `docs/00-overview.md` — 문제·페르소나·MVP 기능·비목표·일정
@@ -18,7 +18,7 @@ Claude Code, Codex 등 모든 에이전트가 공통으로 따르는 규칙입�
 - DB: PostgreSQL, 데이터 접근은 JPA(확정, 12/2), 마이그레이션은 Flyway(확정, 12/1)
 - 배포: EC2 한 대 + Docker Compose(nginx, app, db). nginx가 TLS 종료, 정적 파일 서빙, `/api/*`를 `http://app:8080`으로 프록시 (같은 출처 → CORS 불필요)
 - CI: GitHub Actions. 테스트: 단위·통합, DB는 Testcontainers(제안)
-- LLM: 제공사·모델은 2주차 평가 실행 후 확정. Spring AI 구조화 출력 + 스키마 검증, 최상위는 배열이 아니라 래퍼 객체 (Spring AI 도입 확정, 12/2. Spring AI의 자동 재시도는 끄고 재시도는 사용자가 직접 한다. 호출 1번 = 로그 1행 = 시도 1회, 12/3 `docs/design/llm-concept-extraction.md` E3-1)
+- LLM: 제공사·모델은 3주차 평가 실행(12/15) 후 확정. Spring AI 구조화 출력 + 스키마 검증, 최상위는 배열이 아니라 래퍼 객체 (Spring AI 도입 확정, 12/2. Spring AI의 자동 재시도는 끄고 재시도는 사용자가 직접 한다. 호출 1번 = 로그 1행 = 시도 1회, 12/3 `docs/design/llm-concept-extraction.md` E3-1)
 
 ## 지켜야 할 제약
 - 인증은 세션 쿠키(`HttpOnly`, `Secure`, `SameSite=Lax`). 로그인은 카카오 OAuth2, 세션은 Spring Session JDBC, 신규 가입은 초대 코드(확정 12/3, 세부는 `docs/design/auth.md`). 프론트는 API를 `/api` 상대 경로로만 호출한다.
