@@ -1,21 +1,17 @@
 name: frontend
 
+# paths 필터를 두지 않는다(이유는 backend.yml 참고).
 on:
   pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend.yml'
   push:
     branches: [main]
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend.yml'
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  # job ID가 체크 이름이 된다. main 보호 규칙의 필수 체크 이름과 맞춰야 한다
+  frontend-build:
     runs-on: ubuntu-latest
     defaults:
       run:

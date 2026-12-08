@@ -1,21 +1,18 @@
 name: backend
 
+# paths 필터를 두지 않는다. 필터로 건너뛴 워크플로의 체크는 Pending으로 남아
+# "CI 통과 필수" 규칙에서 문서만 바꾼 PR의 머지를 막는다(GitHub Actions 문서).
 on:
   pull_request:
-    paths:
-      - 'backend/**'
-      - '.github/workflows/backend.yml'
   push:
     branches: [main]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/backend.yml'
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  # job ID가 체크 이름이 된다. main 보호 규칙의 필수 체크 이름과 맞춰야 한다
+  backend-test:
     runs-on: ubuntu-latest
     defaults:
       run:

@@ -76,4 +76,4 @@ npm run lint         # oxlint
 npm run build        # tsc -b && vite build → dist/
 ```
 - API 경로는 `/api/v1/...`로 시작한다(`design/api-feature1.md` F0). 프록시는 경로를 바꾸지 않는다.
-- CI: `.github/workflows/backend.yml`(`./gradlew test`), `frontend.yml`(`npm ci`, lint, build). 각자 해당 폴더가 바뀐 PR에서만 돈다.
+- CI: `.github/workflows/backend.yml`(체크 이름 `backend-test`, `./gradlew test`), `frontend.yml`(`frontend-build`, `npm ci`·lint·build). 모든 PR과 `main` push에서 돈다(paths 필터 없음: 필터로 건너뛴 필수 체크는 Pending으로 남아 머지를 막는다).
