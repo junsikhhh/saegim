@@ -76,4 +76,5 @@ npm run lint         # oxlint
 npm run build        # tsc -b && vite build → dist/
 ```
 - API 경로는 `/api/v1/...`로 시작한다(`design/api-feature1.md` F0). 프록시는 경로를 바꾸지 않는다.
+- API 공통 규약(오류는 RFC 9457 + `code`, 2xx/4xx/5xx 기준, 시각·날짜 형식, 쓰기 응답은 리소스 전체, 커서 목록)은 `docs/adr/0005-api-conventions.md`를 따른다.
 - CI: `.github/workflows/backend.yml`(체크 이름 `backend-test`, `./gradlew test`), `frontend.yml`(`frontend-build`, `npm ci`·lint·build). 모든 PR과 `main` push에서 돈다(paths 필터 없음: 필터로 건너뛴 필수 체크는 Pending으로 남아 머지를 막는다).
