@@ -17,7 +17,31 @@
 | F1-4a | 스키마는 **Flyway SQL로만** 만든다. Hibernate가 스키마를 만들거나 바꾸지 않게 `spring.jpa.hibernate.ddl-auto`를 **`validate`로 명시**한다(시작 시 엔티티↔스키마 일치 검사만 함. PostgreSQL에서 기본값은 `none`, [Spring Boot 문서](https://docs.spring.io/spring-boot/how-to/data-initialization.html)). `jsonb` 등 특수 타입에서 검사가 맞지 않으면 `none`으로 내린다(미확인) | 12/8 |
 | F1-5 | **오늘 한도 조회 엔드포인트를 둔다**(예: `GET /api/v1/me/quota` → 남은 확정·LLM 호출 횟수(F1-6, 12/11 수정), 초기화 시각(KST 자정)). 메모 작성 화면 진입 시 호출해 안내 문구·버튼 비활성화에 쓴다. **오늘 확정 1회를 이미 썼으면 메모 작성 자체를 막는다**(F1-6으로 "성공 = 확정", 12/11 수정. 서버도 `POST /api/v1/entries`에서 거부. 확정하지 못할 메모가 "대기"로 다음 날까지 남아 '오늘의 내용' 날짜 기준이 흐려지는 것을 막기 위해). 화면 표시는 편의이고 실제 차단은 서버가 매 요청 다시 검사한다(동시 요청은 F3). 응답 필드 이름·경로는 F 마무리 때 확정 | 12/8 |
 | F1-6 | **하루 한도는 "개념 확정"과 "LLM 호출" 두 가지로 나눈다**(E2-1 한도 집계와 `domain-model.md` 결정 3을 대체). ① **성공 = 그날(KST) 개념을 확정함**(F1-3 요청이 성공해 단계가 "개념 확정됨"이 됨), 하루 1회(임시값). LLM 후보가 있었는지, 개념의 출처가 무엇인지와 무관하다. 후보 없음 항목을 직접 추가한 개념으로 확정해도 1회를 쓴다. 계산 근거는 `study_entry`의 확정 시각이다(컬럼은 ERD에서 정함). ② **개념 추출 LLM 호출은 결과(`SUCCESS`·`EMPTY`·`REFUSED`·`INVALID`·`TIMEOUT`·`ERROR`)와 무관하게 하루 3회**(임시값)이며, `llm_call_log`에서 계산한다. 월 비용 상한은 그대로 둔다. 이유: '오늘의 내용' 개수 제한(①)과 남용·비용 방어(②)를 분리한다. 후보만 받고 확정하지 않은 메모가 여러 개 생길 수 있지만 ②가 상한이다. ①의 판정과 차감은 확정 요청에서 하며, 동시 요청 처리는 F3에서 다룬다. 메모 상태 이름 "성공·성공(후보 없음)"은 추출 결과만 뜻하고 한도와는 무관하다 | 12/11 |
-| F2-1 | **오류 응답 본문은 RFC 9457(Problem Details for HTTP APIs) 형식으로 통일한다.** 표준 필드 `type`·`title`·`status`·`detail`·`instance`에 확장 필드 **`code`(필수)** 를 둔다. 프론트는 `status`나 `detail` 문구가 아니라 **`code`로 분기**한다. 오류마다 필요한 값(예: `attemptsRemaining`)은 확장 필드로 덧붙인다. 구현: Spring `ProblemDetail`을 `@ExceptionHandler`에서 반환하고(`application/problem+json`, `instance`는 요청 경로로 자동), 확장 필드는 `setProperty("code", ...)`로 넣는다(JSON 최상위로 펼쳐짐). **`spring.mvc.problemdetails.enabled=true`** 를 켜 프레임워크 기본 오류(405, 415, 본문 파싱 실패 등)도 같은 형식으로 낸다(기본값 `false`). **Spring Security 필터에서 나는 401·403**은 `@ExceptionHandler`까지 오지 않으므로 `AuthenticationEntryPoint`·`AccessDeniedHandler`에서 같은 형식으로 쓴다(구현 방법은 인증 구현 때 확인, 미확인). 이유: 직접 정한 형식은 결국 비슷한 구조를 새로 만들고 프레임워크 오류 변환도 직접 해야 한다. 표준이라 처음 보는 사람도 구조를 안다. `code` 목록과 HTTP 상태는 F2-2. 출처: [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), [Spring Framework: Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html), [Spring Boot: Error Handling](https://docs.spring.io/spring-boot/reference/web/servlet.html) | 12/11 |
+| F2-1 | **오류 응답 본문은 RFC 9457(Problem Details for HTTP APIs) 형식으로 통일한다.** 표준 필드 `type`·`title`·`status`·`detail`·`instance`에 확장 필드 **`code`(필수)** 를 둔다. 프론트는 `status`나 `detail` 문구가 아니라 **`code`로 분기**한다. 오류마다 필요한 값(예: 한도 초과의 `resetAt`, 12/11 예시 수정)은 확장 필드로 덧붙인다. 구현: Spring `ProblemDetail`을 `@ExceptionHandler`에서 반환하고(`application/problem+json`, `instance`는 요청 경로로 자동), 확장 필드는 `setProperty("code", ...)`로 넣는다(JSON 최상위로 펼쳐짐). **`spring.mvc.problemdetails.enabled=true`** 를 켜 프레임워크 기본 오류(405, 415, 본문 파싱 실패 등)도 같은 형식으로 낸다(기본값 `false`). **Spring Security 필터에서 나는 401·403**은 `@ExceptionHandler`까지 오지 않으므로 `AuthenticationEntryPoint`·`AccessDeniedHandler`에서 같은 형식으로 쓴다(구현 방법은 인증 구현 때 확인, 미확인). 이유: 직접 정한 형식은 결국 비슷한 구조를 새로 만들고 프레임워크 오류 변환도 직접 해야 한다. 표준이라 처음 보는 사람도 구조를 안다. `code` 목록과 HTTP 상태는 F2-2. 출처: [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), [Spring Framework: Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html), [Spring Boot: Error Handling](https://docs.spring.io/spring-boot/reference/web/servlet.html) | 12/11 |
+| F2-2a | **HTTP 상태 클래스의 기준.** **2xx = 요청이 처리되어 결과가 기록됨**, **4xx = 요청을 거부함**(아무것도 바뀌지 않음, 요청을 바꾸거나 기다려야 함), **5xx = 우리 서버 고장**(아무것도 바뀌지 않음, 트랜잭션 롤백, 우리가 고쳐야 함). 따라서 **개념 추출 요청은 LLM 결과와 상관없이 `200`** 이다(성공·후보 없음·거절·스키마 위반·타임아웃·제공사 오류 모두). 호출 차감·`llm_call_log` 기록·메모 상태 변경이 이미 일어났기 때문이다. 응답의 결과 필드는 메모 상태와 같은 4가지(성공·후보 없음·거절·실패)로 준다. 스키마 위반·타임아웃·제공사 오류는 사용자에게 모두 "다시 시도"라 실패 하나로 묶고, 세부 구분은 `llm_call_log`에만 남긴다(값 이름은 F 마무리 때 응답 형식과 함께). 이유: 상태 코드는 본문을 읽지 않는 범용 장치(브라우저, nginx 로그, 모니터링, 5xx를 자동 재시도하는 클라이언트 라이브러리)가 보는 신호다. LLM 실패를 5xx로 주면 그런 장치가 사용자 모르게 다시 요청해 호출 한도를 깎을 수 있어 E3-1(자동 재시도 없음)과 충돌한다. 또 5xx 비율이 "우리 시스템 고장"만 뜻하게 되어 제공사가 불안정한 것과 섞이지 않는다. LLM 실패율은 `llm_call_log`로 본다. 검토한 대안: LLM 실패를 `502`·`504` 등 오류 상태로 주기(관례에 가깝지만, 상태가 바뀌고 시도가 차감된 오류 응답이 생기고, nginx가 낸 504와 구분이 어려움). 근거: RFC 9110 15절(상태 코드 = 요청 처리 결과). 요청을 "후보를 달라"가 아니라 "추출을 한 번 시도하고 기록하라"로 본 해석이다 | 12/11 |
+| F2-2b | **입력 검증 실패는 `400 VALIDATION_FAILED` 하나에 세부 목록 `errors[]`를 붙인다**: `{ "code": "VALIDATION_FAILED", "errors": [ { "field": "concepts[1].name", "reason": "TOO_LONG", "max": 100 } ] }`. 여러 필드의 오류를 한 번에 돌려준다. 형식 오류(JSON 깨짐, 타입 불일치)와 규칙 위반(길이, 개수)을 모두 `400`으로 한다. 프론트가 `code`로 분기하므로 `422`로 나눠도 얻는 것이 없다. 이 검사들은 프론트도 같은 값으로 먼저 막으므로(E4-3) 서버 검사는 마지막 방어선이다. `reason` 값 목록은 구현하면서 이 문서에 추가한다. 검토한 대안: 실패마다 최상위 코드(`MEMO_TOO_SHORT` 등)를 두기(코드가 많아지고 한 번에 하나만 알림) | 12/11 |
+
+## F2-2 `code` 목록 (12/11)
+F2-2a·F2-2b에 따른 목록이다. 기능 1 API 기준이며, 구현하면서 생기는 코드는 여기에 추가한다. `type`은 기본값 `about:blank`로 둔다(코드별 문서 URL을 만들지 않음). `title`은 코드마다 고정한 짧은 문구다. 사용자에게 보여 줄 문장은 프론트가 `code`로 고른다. `detail`은 디버깅용이며 메모 본문을 넣지 않는다.
+
+| HTTP | `code` | 상황 | 확장 필드 |
+|---|---|---|---|
+| 400 | `VALIDATION_FAILED` | 메모 길이(30~2,000자), 개념 이름(공백·100자), 개념 개수(1~4), 정규화 이름 중복, `candidateIndex` 범위 벗어남·중복 참조 | `errors[]`: `field`, `reason`, 필요 시 `min`·`max` |
+| 400 | `MALFORMED_REQUEST` | JSON 파싱 실패, 타입 불일치, 필수 필드 없음(프레임워크 오류) | — |
+| 401 | `UNAUTHENTICATED` | 세션 없음, 만료(비활동 7일, 절대 30일), 탈퇴 처리 중 | — |
+| 403 | `CSRF_TOKEN_INVALID` | CSRF 토큰 없음 또는 불일치(D2-5) | — |
+| 404 | `NOT_FOUND` | 리소스 없음, 그리고 남의 리소스(F1-4: 존재 여부를 드러내지 않음) | — |
+| 405 | `METHOD_NOT_ALLOWED` | 프레임워크 오류 | — |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 프레임워크 오류 | — |
+| 409 | `ENTRY_STATE_CONFLICT` | 지금 메모 상태에서 할 수 없는 요청(확정 뒤 수정, 확정 가능 상태가 아닌데 확정, 이미 확정된 메모에 추출). 상태별로 코드를 나누지 않는다: 프론트의 대응은 어느 경우든 "메모를 다시 불러와 현재 상태대로 그리기" 하나다 | `entryStatus`(현재 상태) |
+| 429 | `DAILY_CONFIRM_LIMIT` | 오늘 확정 1회를 이미 씀(메모 작성·확정 요청, F1-5·F1-6) | `resetAt`(다음 KST 자정) |
+| 429 | `DAILY_LLM_CALL_LIMIT` | 오늘 LLM 호출 3회를 다 씀(추출 요청) | `resetAt` |
+| 429 | `MONTHLY_COST_LIMIT` | 월 비용 상한 도달(서비스 전체) | `resetAt`(다음 달 1일) |
+| 500 | `INTERNAL_ERROR` | 예상 못 한 오류. `detail`에 내부 정보를 넣지 않음 | 요청 ID(로그와 맞춰 보기용) |
+
+- 한도에 `429`를 쓰는 이유: 할당량 초과에 쓰는 관례적인 상태이고, "시간이 지나면 풀린다"는 뜻이 담긴다. `403`·`409`는 그 뜻이 없다. 월 비용 상한에 `503`도 검토했지만 사용자에게는 "지금은 못 쓴다"로 같아 `429`로 묶었다.
+- 가입(`/api/signup`)의 초대 코드 오류는 인증 구현 때 이 목록에 추가한다.
+- 미확인(구현 때 확인): ① `spring.mvc.problemdetails.enabled=true`가 만드는 프레임워크 오류(405·415·파싱 실패)에 `code`를 붙이는 방법. Spring의 기본 예외 처리 클래스를 상속해 덮어쓰는 방식으로 보이나 Spring Framework 7 기준 확인 안 함. ② nginx가 직접 만드는 오류(속도 제한, 업스트림 타임아웃, 앱이 내려간 경우의 `502`)는 기본이 HTML 본문이고 `limit_req`의 기본 상태는 `503`으로 알고 있다. 프론트는 `application/problem+json`이 아닌 오류 응답도 처리해야 한다("잠시 후 다시 시도"). nginx에서 JSON 본문으로 바꿀지는 배포 설정 때 정한다. ③ `resetAt` 형식(`+09:00` 붙인 ISO-8601 vs UTC)은 F 마무리 때 날짜·시각 공통 규칙과 함께 정한다.
 
 ## F1-1a 근거: 대기 시간 10초
 LLM 서비스에 대해 "몇 초까지 참는다"는 단일 기준은 찾지 못했다. 근거들이 모이는 상한이 약 10초다.
@@ -46,4 +70,5 @@ LLM 서비스에 대해 "몇 초까지 참는다"는 단일 기준은 찾지 못
 ## 아직 정하지 않은 것
 - F1-2에서 덮어쓴 이전 후보 스냅샷을 남길지(ERD에서 정함). `llm_call_log`에는 호출 기록만 있고 후보 내용은 없다. 남기면 결정 20의 메모 삭제 시 비우는 대상에 들어간다
 - 확인 화면이 옛 후보를 보고 있는 동안 메모가 수정·재추출된 경우, 확정 요청의 `candidateIndex`가 새 스냅샷을 가리키는 문제(F3 동시 요청에서 함께)
-- F2-2 `code` 목록과 HTTP 상태, F3~F5 (머리 참고)
+- "성공"(후보 1~4개) 메모를 고치지 않고 다시 추출하게 할지(후보 다시 뽑기). LLM 출력은 같은 입력에도 달라질 수 있다(`temperature`가 0이어도 완전한 재현은 보장되지 않는 것으로 알려짐, 제공사별 보장은 모델 확정 후 확인, 미확인). 허용하면 호출 한도를 쓰고, 수정 비율 지표가 다시 뽑은 결과 기준이 된다(다시 뽑은 횟수는 `llm_call_log`로 셀 수 있음). 결정에 따라 `ENTRY_STATE_CONFLICT` 조건 하나가 바뀐다. 결과가 얼마나 흔들리는지는 평가 G에서 같은 메모를 여러 번 돌려 확인한다
+- F3~F5 (머리 참고)
