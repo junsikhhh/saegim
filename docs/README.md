@@ -6,9 +6,10 @@
 | `adr/0001-stack.md` | 스택 결정 기록 | 확정 |
 | `adr/0002-backend-runtime.md` | Java·Spring Boot·Spring AI·Gradle 버전과 보안 패치 기준 | 확정 (12/2) |
 | `adr/0004-git-workflow.md` | 브랜치 전략(GitHub Flow)·squash merge·커밋 컨벤션(Conventional Commits) | 확정 (12/3) |
+| `adr/0005-api-conventions.md` | HTTP API 공통 규약(경로·버전, RFC 9457 오류 + `code`, 상태 코드 기준, 동시성, 응답 형식, 목록) | 확정 (12/11) |
 | `research/ai-era-competency.md` | AI 시대 인재 역량 논지 원문(`개요.md`) | 참고용 |
 | `kickoff-prompt.md` | Claude Code 첫 세션 프롬프트 | 사용 후 삭제해도 됨 |
-| `design/` | 아래 체크리스트의 설계 문서가 들어갈 곳 (공동 작성: 에이전트 제안 → 내가 확정) | `domain-model.md` 초안(B), `auth.md` 결정 완료(D), `llm-concept-extraction.md` 결정 완료(E) |
+| `design/` | 아래 체크리스트의 설계 문서가 들어갈 곳 (공동 작성: 에이전트 제안 → 내가 확정) | `domain-model.md` 초안(B), `auth.md` 결정 완료(D), `llm-concept-extraction.md` 결정 완료(E), `api-feature1.md` 결정 완료(F) |
 
 Notion 개요가 원본이 아니라 **이 저장소의 `00-overview.md`가 원본**이다. 이후 변경은 여기서 하고, Notion은 공유용으로만 쓴다.
 
@@ -22,7 +23,7 @@ Notion 개요가 원본이 아니라 **이 저장소의 `00-overview.md`가 원�
 | 열린 결정 | `adr/0002-backend-runtime.md` | **확정(12/2).** Java 21, Boot 4.1.x, Spring AI 2.0.x, Gradle(Groovy) |
 | 도메인 모델·ERD | `design/domain-model.md` | users, memos, concepts, sources(링크·유형 라벨·확인일), questions, answers(이해/애매/모름), review_schedule, llm_call_log, events. 관계·제약·인덱스, 삭제 정책 |
 | 인증·가입 방식 | `design/auth.md` | **결정 완료(12/3).** 카카오 OAuth2 + 세션(Spring Session JDBC), 초대 코드, 만료(비활동 7일·절대 30일), CSRF, 계정 삭제. 구현 시 확인 항목 목록 포함 |
-| 기능 1 API | `design/api-feature1.md` | 엔드포인트, 요청·응답 타입, 오류 형식, 멱등성(중복 저장), 페이지네이션 |
+| 기능 1 API | `design/api-feature1.md` | **결정 완료(12/11).** 엔드포인트(메모 저장·수정·삭제, 추출, 확정, 목록, 한도 조회), 오류 형식(RFC 9457 + `code`)과 코드 목록, 동시 요청·한도(조건부 UPDATE, 사용자 행 잠금), 타임아웃, 응답 형식, 커서 페이지네이션. 공통 규약은 ADR 0005. 이전 후보 스냅샷 보관 여부는 ERD에서 정함 |
 | 개념 추출 LLM 계약 | `design/llm-concept-extraction.md` | **결정 완료(12/3).** 프롬프트 v0, 출력 JSON 스키마(래퍼 객체), 검증·재시도 규칙, 실패 시 사용자 화면 |
 | LLM 평가 세트·기준 | `design/llm-eval.md` | 실제 메모 10개, 채점 기준(개념 후보 품질·스키마 위반·지연·비용), 후보 모델 4개, 통과 기준 |
 
