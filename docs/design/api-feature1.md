@@ -20,6 +20,9 @@
 | F2-1 | **오류 응답 본문은 RFC 9457(Problem Details for HTTP APIs) 형식으로 통일한다.** 표준 필드 `type`·`title`·`status`·`detail`·`instance`에 확장 필드 **`code`(필수)** 를 둔다. 프론트는 `status`나 `detail` 문구가 아니라 **`code`로 분기**한다. 오류마다 필요한 값(예: 한도 초과의 `resetAt`, 12/11 예시 수정)은 확장 필드로 덧붙인다. 구현: Spring `ProblemDetail`을 `@ExceptionHandler`에서 반환하고(`application/problem+json`, `instance`는 요청 경로로 자동), 확장 필드는 `setProperty("code", ...)`로 넣는다(JSON 최상위로 펼쳐짐). **`spring.mvc.problemdetails.enabled=true`** 를 켜 프레임워크 기본 오류(405, 415, 본문 파싱 실패 등)도 같은 형식으로 낸다(기본값 `false`). **Spring Security 필터에서 나는 401·403**은 `@ExceptionHandler`까지 오지 않으므로 `AuthenticationEntryPoint`·`AccessDeniedHandler`에서 같은 형식으로 쓴다(구현 방법은 인증 구현 때 확인, 미확인). 이유: 직접 정한 형식은 결국 비슷한 구조를 새로 만들고 프레임워크 오류 변환도 직접 해야 한다. 표준이라 처음 보는 사람도 구조를 안다. `code` 목록과 HTTP 상태는 F2-2. 출처: [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), [Spring Framework: Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html), [Spring Boot: Error Handling](https://docs.spring.io/spring-boot/reference/web/servlet.html) | 12/11 |
 | F2-2a | **HTTP 상태 클래스의 기준.** **2xx = 요청이 처리되어 결과가 기록됨**, **4xx = 요청을 거부함**(아무것도 바뀌지 않음, 요청을 바꾸거나 기다려야 함), **5xx = 우리 서버 고장**(아무것도 바뀌지 않음, 트랜잭션 롤백, 우리가 고쳐야 함). 따라서 **개념 추출 요청은 LLM 결과와 상관없이 `200`** 이다(성공·후보 없음·거절·스키마 위반·타임아웃·제공사 오류 모두). 호출 차감·`llm_call_log` 기록·메모 상태 변경이 이미 일어났기 때문이다. 응답의 결과 필드는 메모 상태와 같은 4가지(성공·후보 없음·거절·실패)로 준다. 스키마 위반·타임아웃·제공사 오류는 사용자에게 모두 "다시 시도"라 실패 하나로 묶고, 세부 구분은 `llm_call_log`에만 남긴다(값 이름은 F 마무리 때 응답 형식과 함께). 이유: 상태 코드는 본문을 읽지 않는 범용 장치(브라우저, nginx 로그, 모니터링, 5xx를 자동 재시도하는 클라이언트 라이브러리)가 보는 신호다. LLM 실패를 5xx로 주면 그런 장치가 사용자 모르게 다시 요청해 호출 한도를 깎을 수 있어 E3-1(자동 재시도 없음)과 충돌한다. 또 5xx 비율이 "우리 시스템 고장"만 뜻하게 되어 제공사가 불안정한 것과 섞이지 않는다. LLM 실패율은 `llm_call_log`로 본다. 검토한 대안: LLM 실패를 `502`·`504` 등 오류 상태로 주기(관례에 가깝지만, 상태가 바뀌고 시도가 차감된 오류 응답이 생기고, nginx가 낸 504와 구분이 어려움). 근거: RFC 9110 15절(상태 코드 = 요청 처리 결과). 요청을 "후보를 달라"가 아니라 "추출을 한 번 시도하고 기록하라"로 본 해석이다 | 12/11 |
 | F2-2b | **입력 검증 실패는 `400 VALIDATION_FAILED` 하나에 세부 목록 `errors[]`를 붙인다**: `{ "code": "VALIDATION_FAILED", "errors": [ { "field": "concepts[1].name", "reason": "TOO_LONG", "max": 100 } ] }`. 여러 필드의 오류를 한 번에 돌려준다. 형식 오류(JSON 깨짐, 타입 불일치)와 규칙 위반(길이, 개수)을 모두 `400`으로 한다. 프론트가 `code`로 분기하므로 `422`로 나눠도 얻는 것이 없다. 이 검사들은 프론트도 같은 값으로 먼저 막으므로(E4-3) 서버 검사는 마지막 방어선이다. `reason` 값 목록은 구현하면서 이 문서에 추가한다. 검토한 대안: 실패마다 최상위 코드(`MEMO_TOO_SHORT` 등)를 두기(코드가 많아지고 한 번에 하나만 알림) | 12/11 |
+| F3-1 | **메모 상태에 "추출 중"을 추가하고, 상태 전이는 조건부 UPDATE로 한다.** 추출 요청은 ① 짧은 트랜잭션에서 `UPDATE study_entry SET status='추출 중' WHERE id=? AND user_id=? AND status IN (대기, 실패, 거절됨, 성공(후보 없음))`, 바뀐 행이 0개면 `409 ENTRY_STATE_CONFLICT` → ② **트랜잭션 밖에서 LLM 호출**과 응답 검증 → ③ 짧은 트랜잭션에서 결과 저장, 상태 변경. 메모 수정(`PUT`)과 확정도 같은 방식의 조건부 UPDATE로 처리한다. 그래서 "추출 중"인 메모의 수정·확정·추가 추출은 409로 거부되고, 확정 요청이 두 번 와도 두 번째는 409를 받는다(프론트는 409에서 메모를 다시 불러와 "이미 확정됨"을 그리므로 결과적으로 멱등). **메모에 "현재 추출 id"(진행 중이거나 마지막으로 끝난 추출의 `llm_call_log` id)를 저장한다.** ①에서 내 로그 id를 적고, ③은 `WHERE status='추출 중' AND 현재 추출 id = 내 로그 id`일 때만 결과를 쓴다(만료 뒤 새 추출이 시작됐는데 옛 요청이 늦게 도착해 덮어쓰는 것을 막음). 이 값은 F3-3의 `extractionId` 비교에도 쓴다. **"추출 중"에 갇힌 메모**(②에서 서버가 죽은 경우)는 "추출 중"이 된 지 N분(타임아웃 값 + 여유, F4에서 정함)이 지나면 **읽을 때 실패로 판정**한다(스케줄러 없음). 판정된 메모는 ①의 허용 상태에 포함된다. **LLM 호출을 트랜잭션 밖에 두는 이유:** 외부 호출과 그 비용은 롤백으로 되돌릴 수 없어 트랜잭션 안에 넣어도 원자성 이득이 없다. 넣으면 호출하는 수 초 동안 DB 연결과 F3-2의 사용자 행 잠금을 잡는다. 같은 이유로 호출 기록(로그 행)은 호출 **전에** 커밋한다(F3-2). **프론트는 보조로 막는다**: 요청 중에는 버튼을 비활성화해 중복 클릭을 막는다. 최종 판정은 백엔드가 한다(네트워크 재전송, 탭 두 개는 프론트가 막지 못함). 구현: Tx 구간은 `TransactionTemplate.execute(...)`로 감싸거나 별도 빈의 `@Transactional` 메서드로 둔다. 같은 클래스 안의 자기 호출에는 `@Transactional`이 적용되지 않는다([Spring 문서](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html)). 검토한 대안: 프론트 버튼만 막기(재전송·다중 탭 못 막음), `Idempotency-Key` 헤더(저장 테이블·만료 처리 필요. 우리 요청은 모두 메모 상태라는 자연스러운 기준이 있어 조건부 UPDATE로 충분), 긴 트랜잭션 + `SELECT … FOR UPDATE`로 LLM 호출 동안 잠금(연결 점유). 흐름은 아래 "F3 추출 요청 흐름" | 12/11 |
+| F3-1a | **`spring.jpa.open-in-view=false`를 명시한다.** Spring Boot는 웹 앱에서 기본값이 `true`이고, 요청 전체 동안 EntityManager를 스레드에 묶는다([Spring Boot 문서](https://docs.spring.io/spring-boot/reference/data/sql.html)). 이 상태에서는 Tx1 커밋 뒤에도 DB 연결이 요청이 끝날 때까지 반납되지 않아, F3-1의 "LLM 호출 동안 DB 연결 없음"이 깨질 수 있다고 알려져 있다(Hibernate 연결 반납 방식에 따름, 구현 때 확인, 미확인). SPA라 서버가 화면을 그리지 않고 컨트롤러는 DTO만 반환하므로 끄더라도 잃을 것이 없다 | 12/11 |
+| F3-2 | **한도를 쓰는 요청은 사용자 행을 잠근 짧은 트랜잭션 안에서 검사와 기록을 함께 한다.** 추출 Tx1: `SELECT … FROM users WHERE id=? FOR UPDATE` → 오늘 `llm_call_log` 행 수 < 3 확인(아니면 `429 DAILY_LLM_CALL_LIMIT`) → 이번 달 비용 합계 < 상한 확인(아니면 `429 MONTHLY_COST_LIMIT`) → **`llm_call_log`에 '진행 중' 행을 미리 INSERT** → 메모 조건부 UPDATE(F3-1) → COMMIT. Tx2에서 그 로그 행을 결과로 UPDATE한다. 확정: 사용자 행 `FOR UPDATE` → 오늘 확정 수 < 1 확인(아니면 `429 DAILY_CONFIRM_LIMIT`) → 메모 조건부 UPDATE + 개념 INSERT → COMMIT(LLM 호출이 없어 트랜잭션 하나). **잠금 종류:** DB의 행 수준 비관적 잠금이다. 그 사용자 행 하나만 잠그고, 같은 행에 `FOR UPDATE`·`UPDATE`·`DELETE`하려는 다른 트랜잭션만 커밋까지 기다리게 한다. 일반 `SELECT`는 막지 않는다(MVCC). 잠그는 시간은 수 ms이고, LLM 호출 동안에는 잡지 않는다. 사용자 행을 고치지는 않으며 "이 사용자의 한도 작업은 한 줄로" 서게 하는 번호표 역할만 한다. PostgreSQL 기본 격리 수준 READ COMMITTED에서는 문장마다 최신 커밋을 읽으므로, 잠금을 기다린 요청은 앞 요청이 커밋한 로그 행까지 포함해 센다. JPA는 `@Lock(LockModeType.PESSIMISTIC_WRITE)`를 쓴다(생성되는 SQL은 구현 때 확인, 미확인). 로그 INSERT의 외래 키 검사가 사용자 행에 거는 `FOR KEY SHARE`와 충돌해 같은 사용자의 다른 INSERT가 수 ms 기다릴 수 있다. 피하려면 `FOR NO KEY UPDATE`를 쓴다(구현 때 선택). **로그 행을 호출 전에 넣는 이유:** 두 번째 요청이 첫 요청의 호출을 이미 센 상태에서 검사한다. E3-1의 "호출 1번 = 로그 1행"과 결정 4(카운터 없이 로그에서 계산)는 그대로다. 서버가 죽어 '진행 중'으로 남은 행도 시도로 센다(사용자에게는 손해지만 한도·비용 쪽으로 안전). 만료 판정은 F3-1과 같은 기준이다. **월 비용 상한은 진행 중인 호출만큼 초과를 허용한다**: 비용은 호출이 끝나야 알 수 있고, 동시 호출은 많아야 사용자 수 × 1건이라 초과액은 몇 센트 수준이다. 메모 작성(`POST /entries`)의 확정 한도 검사(F1-5)는 잠그지 않는다(화면 안내 성격이고 실제 문은 확정 요청이 지킨다). 검토한 대안: `SERIALIZABLE` 격리(실패한 쪽 재시도 코드 필요, 감지 범위 예측 어려움), PostgreSQL advisory lock(동작은 같으나 덜 익숙함), 카운터 테이블 조건부 증가(결정 4 변경 필요) | 12/11 |
 
 ## F2-2 `code` 목록 (12/11)
 F2-2a·F2-2b에 따른 목록이다. 기능 1 API 기준이며, 구현하면서 생기는 코드는 여기에 추가한다. `type`은 기본값 `about:blank`로 둔다(코드별 문서 URL을 만들지 않음). `title`은 코드마다 고정한 짧은 문구다. 사용자에게 보여 줄 문장은 프론트가 `code`로 고른다. `detail`은 디버깅용이며 메모 본문을 넣지 않는다.
@@ -33,7 +36,7 @@ F2-2a·F2-2b에 따른 목록이다. 기능 1 API 기준이며, 구현하면서 
 | 404 | `NOT_FOUND` | 리소스 없음, 그리고 남의 리소스(F1-4: 존재 여부를 드러내지 않음) | — |
 | 405 | `METHOD_NOT_ALLOWED` | 프레임워크 오류 | — |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 프레임워크 오류 | — |
-| 409 | `ENTRY_STATE_CONFLICT` | 지금 메모 상태에서 할 수 없는 요청(확정 뒤 수정, 확정 가능 상태가 아닌데 확정, 이미 확정된 메모에 추출). 상태별로 코드를 나누지 않는다: 프론트의 대응은 어느 경우든 "메모를 다시 불러와 현재 상태대로 그리기" 하나다 | `entryStatus`(현재 상태) |
+| 409 | `ENTRY_STATE_CONFLICT` | 지금 메모 상태에서 할 수 없는 요청(확정 뒤 수정, 확정 가능 상태가 아닌데 확정, 이미 확정된 메모에 추출, "추출 중"인 메모에 수정·확정·추출(F3-1)). 상태별로 코드를 나누지 않는다: 프론트의 대응은 어느 경우든 "메모를 다시 불러와 현재 상태대로 그리기" 하나다 | `entryStatus`(현재 상태) |
 | 429 | `DAILY_CONFIRM_LIMIT` | 오늘 확정 1회를 이미 씀(메모 작성·확정 요청, F1-5·F1-6) | `resetAt`(다음 KST 자정) |
 | 429 | `DAILY_LLM_CALL_LIMIT` | 오늘 LLM 호출 3회를 다 씀(추출 요청) | `resetAt` |
 | 429 | `MONTHLY_COST_LIMIT` | 월 비용 상한 도달(서비스 전체) | `resetAt`(다음 달 1일) |
@@ -42,6 +45,49 @@ F2-2a·F2-2b에 따른 목록이다. 기능 1 API 기준이며, 구현하면서 
 - 한도에 `429`를 쓰는 이유: 할당량 초과에 쓰는 관례적인 상태이고, "시간이 지나면 풀린다"는 뜻이 담긴다. `403`·`409`는 그 뜻이 없다. 월 비용 상한에 `503`도 검토했지만 사용자에게는 "지금은 못 쓴다"로 같아 `429`로 묶었다.
 - 가입(`/api/signup`)의 초대 코드 오류는 인증 구현 때 이 목록에 추가한다.
 - 미확인(구현 때 확인): ① `spring.mvc.problemdetails.enabled=true`가 만드는 프레임워크 오류(405·415·파싱 실패)에 `code`를 붙이는 방법. Spring의 기본 예외 처리 클래스를 상속해 덮어쓰는 방식으로 보이나 Spring Framework 7 기준 확인 안 함. ② nginx가 직접 만드는 오류(속도 제한, 업스트림 타임아웃, 앱이 내려간 경우의 `502`)는 기본이 HTML 본문이고 `limit_req`의 기본 상태는 `503`으로 알고 있다. 프론트는 `application/problem+json`이 아닌 오류 응답도 처리해야 한다("잠시 후 다시 시도"). nginx에서 JSON 본문으로 바꿀지는 배포 설정 때 정한다. ③ `resetAt` 형식(`+09:00` 붙인 ISO-8601 vs UTC)은 F 마무리 때 날짜·시각 공통 규칙과 함께 정한다.
+
+## F3 추출 요청 흐름 (12/11)
+F3-1·F3-1a·F3-2를 합친 흐름이다. `ExtractionService.extract`는 `@Transactional`이 아니며, Tx1·Tx2만 트랜잭션이다.
+
+```
+HTTP 요청 ──▶ Controller ──▶ ExtractionService.extract(entryId)   (@Transactional 아님)
+ ┌ Tx1 (수 ms) ─────────────────────────────────────────────────────────────┐
+ │ BEGIN                                                                    │
+ │ SELECT … FROM users WHERE id=? FOR UPDATE        ← 사용자 행 잠금 (F3-2)    │
+ │ SELECT count(*) FROM llm_call_log (오늘, KST)     → 3 이상이면 429          │
+ │ SELECT sum(cost) FROM llm_call_log (이번 달)      → 상한 이상이면 429         │
+ │ INSERT llm_call_log (status=IN_PROGRESS)          ← 호출 전에 차감          │
+ │ UPDATE study_entry SET status='추출 중', 현재 추출 id=내 로그 id             │
+ │   WHERE id=? AND user_id=? AND status IN (대기, 실패, 거절됨, 후보 없음)     │
+ │   → 0행이면 ROLLBACK + 409 (로그 INSERT도 함께 취소)                        │
+ │ COMMIT                                            ← 잠금 해제, 연결 반납     │
+ └──────────────────────────────────────────────────────────────────────────┘
+ ┌ 트랜잭션 없음, DB 연결 없음 (F3-1a) ───────────────────────────────────────┐
+ │ Spring AI ChatClient 호출 (수 초, 타임아웃은 F4)                            │
+ │ 응답 검증 E3-2 ①~⑦ (메모리 안)                                              │
+ └──────────────────────────────────────────────────────────────────────────┘
+ ┌ Tx2 (수 ms) ─────────────────────────────────────────────────────────────┐
+ │ BEGIN                                                                    │
+ │ UPDATE llm_call_log SET status=결과, 지연, 토큰, 비용                       │
+ │ UPDATE study_entry SET status=결과, 후보 스냅샷=…                           │
+ │   WHERE id=? AND status='추출 중' AND 현재 추출 id=내 로그 id               │
+ │ COMMIT                                                                   │
+ └──────────────────────────────────────────────────────────────────────────┘
+ ──▶ 200 { status, candidates, … } (F2-2a)
+```
+
+동시 요청 예시(오늘 호출 2회를 쓴 사용자가 메모 X·Y를 두 탭에서 동시에 추출):
+```
+시간  요청 A (메모 X)                         요청 B (메모 Y)
+t1    BEGIN; users FOR UPDATE ✔
+t2    count = 2 → 통과                        BEGIN; users FOR UPDATE ⏳ 대기
+t3    INSERT llm_call_log (IN_PROGRESS)       ⏳
+t4    UPDATE 메모 X → '추출 중'                ⏳
+t5    COMMIT → 잠금 해제                       ✔ 잠금 획득
+t6    ── LLM 호출 (트랜잭션 밖) ──             count = 3 (A의 행이 보임)
+t7                                            ROLLBACK → 429 DAILY_LLM_CALL_LIMIT
+```
+잠금이 없으면 t2 즈음 둘 다 `count = 2`를 읽고 통과해 하루 4회가 된다.
 
 ## F1-1a 근거: 대기 시간 10초
 LLM 서비스에 대해 "몇 초까지 참는다"는 단일 기준은 찾지 못했다. 근거들이 모이는 상한이 약 10초다.
@@ -69,6 +115,7 @@ LLM 서비스에 대해 "몇 초까지 참는다"는 단일 기준은 찾지 못
 
 ## 아직 정하지 않은 것
 - F1-2에서 덮어쓴 이전 후보 스냅샷을 남길지(ERD에서 정함). `llm_call_log`에는 호출 기록만 있고 후보 내용은 없다. 남기면 결정 20의 메모 삭제 시 비우는 대상에 들어간다
-- 확인 화면이 옛 후보를 보고 있는 동안 메모가 수정·재추출된 경우, 확정 요청의 `candidateIndex`가 새 스냅샷을 가리키는 문제(F3 동시 요청에서 함께)
+- F3-3 옛 후보를 보고 확정하는 문제: 확인 화면이 옛 후보를 보고 있는 동안 메모가 수정·재추출되면, 확정 요청의 `candidateIndex`가 새 스냅샷을 가리킨다. 에이전트 제안은 확정 요청에 `extractionId`(보고 있는 후보를 만든 추출의 `llm_call_log` id)를 넣는 것이다. 서버는 메모의 "현재 추출 id"(F3-1)와 비교해 다르면 409를 준다. 대안은 `ETag` + `If-Match` → `412`
+- F3-4 메모 중복 저장(`POST /entries` 두 번 도착): 에이전트 제안은 서버 장치 없이 프론트 버튼 비활성화만 두는 것이다(피해가 "대기" 메모 하나). 남은 메모를 사용자가 지울 수 있는지(메모 삭제 API)는 기능 1 범위에서 따로 확인한다
 - "성공"(후보 1~4개) 메모를 고치지 않고 다시 추출하게 할지(후보 다시 뽑기). LLM 출력은 같은 입력에도 달라질 수 있다(`temperature`가 0이어도 완전한 재현은 보장되지 않는 것으로 알려짐, 제공사별 보장은 모델 확정 후 확인, 미확인). 허용하면 호출 한도를 쓰고, 수정 비율 지표가 다시 뽑은 결과 기준이 된다(다시 뽑은 횟수는 `llm_call_log`로 셀 수 있음). 결정에 따라 `ENTRY_STATE_CONFLICT` 조건 하나가 바뀐다. 결과가 얼마나 흔들리는지는 평가 G에서 같은 메모를 여러 번 돌려 확인한다
-- F3~F5 (머리 참고)
+- F4~F5 (머리 참고)
